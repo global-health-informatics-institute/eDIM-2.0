@@ -15,7 +15,7 @@ create_from_dde: false
 has_prescribing: false
 
 # Label size for printing (width,height in pixels)
-label_size: 616,303
+label_size: "616,303"
 
 # Whether to allow dispensing without patient identification
 allow_anonymous_dispense: false

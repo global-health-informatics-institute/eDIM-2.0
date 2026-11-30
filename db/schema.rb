@@ -10,8 +10,8 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.0].define(version: 2026_03_16_071541) do
-  create_table "app_options", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+ActiveRecord::Schema[7.0].define(version: 2026_11_16_093000) do
+  create_table "app_options", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.string "name", null: false
     t.string "value"
     t.datetime "created_at", null: false
@@ -48,13 +48,13 @@ ActiveRecord::Schema[7.0].define(version: 2026_03_16_071541) do
     t.boolean "voided", default: false
     t.datetime "created_at", precision: nil, null: false
     t.datetime "updated_at", precision: nil, null: false
-    t.integer "location_id"
     t.bigint "prepack_label_id"
     t.string "dispensation_type", default: "unknown", null: false
     t.string "reversal_reason"
     t.text "reversal_notes"
     t.bigint "reversed_by_id"
     t.datetime "reversed_at"
+    t.integer "location_id"
     t.index ["prepack_label_id"], name: "index_dispensations_on_prepack_label_id"
     t.index ["reversed_by_id"], name: "index_dispensations_on_reversed_by_id"
   end

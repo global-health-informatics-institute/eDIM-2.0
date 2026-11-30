@@ -29,12 +29,13 @@ module Misc
     label.font_horizontal_multiplier = 1
     label.font_vertical_multiplier = 1
     label.left_margin = 10
+    label.bottom_margin = 140
 
     label.draw_multi_text("#{item}", column_width: 500)
     label.draw_multi_text("Quantity: #{qty}", column_width: 500) if qty.present?
     label.draw_multi_text("Exp: #{expiration_date.strftime('%m/%Y')}", column_width: 500)
 
-    draw_label_barcode(label, bottle_id, "Inventory #: #{Misc.dash_formatter(bottle_id)}")
+    draw_label_barcode(label, bottle_id, "Inventory #: #{Misc.dash_formatter(bottle_id)}", height: 80)
 
     label.print(1)
   end
@@ -46,10 +47,13 @@ module Misc
     label.font_horizontal_multiplier = 1
     label.font_vertical_multiplier = 1
     label.left_margin = 10
-
-    # Text content
-    label.draw_multi_text("Drug: #{item}", column_width: text_column_width)
-    label.draw_multi_text("Dir : #{directions}", column_width: text_column_width)
+    # Keep the working inventory label's starting position and printable width.
+    # Reserve the bottom area before wrapping text so the barcode cannot spill
+    # over the label edge when directions take more than one line.
+    label.line_spacing = 2
+    label.bottom_margin = 120
+    text_column_width = label.width - label.x - label.right_margin
+    label.left_margin = label.x
 
     # Format dose pattern directly from times hash
     if times.is_a?(Hash)
@@ -57,38 +61,90 @@ module Misc
     else
       dose_pattern = Misc.extract_dose_pattern(directions, times)
     end
-    label.draw_multi_text(dose_pattern, column_width: 2700) if dose_pattern.present?
-
-    label.draw_multi_text("QTY : #{quantity}", column_width: 2700)
-
     expiry_text = if expiration_date.blank? || expiration_date.to_s.strip.downcase.in?(%w[nil null])
       "Expiry: Unknown"
     else
       "Expiry: #{expiration_date.strftime('%d/%m/%Y')}"
     end
-    label.draw_multi_text(expiry_text, column_width: 2700)
 
-    #label.draw_multi_text("Date: #{date.strftime('%d/%m/%Y')}", column_width: 2700)
+    if pack_id.to_s.start_with?("PK-")
+      return create_single_prepack_label(label, item, quantity, directions,
+                                        dose_pattern, expiry_text, pack_id)
+    end
 
-    #if pack_index && total_packs
-    # label.draw_multi_text("Pack #{pack_index} of #{total_packs}", column_width: 2700)
-    #end
+    label.draw_multi_text("Drug: #{item}", column_width: text_column_width)
+    label.draw_multi_text("Dir : #{directions}", column_width: text_column_width)
+    label.draw_multi_text(dose_pattern, column_width: text_column_width) if dose_pattern.present?
+    label.draw_multi_text("QTY : #{quantity}", column_width: text_column_width)
+    label.draw_multi_text(expiry_text, column_width: text_column_width)
 
-    # Only draw barcode for PREPACK labels
-    if pack_id.present? && pack_id.start_with?("PK-")
-
-      draw_label_barcode(label, pack_id, "Pack No : #{pack_id}")
-    else
-      puts "SKIPPING BARCODE for: #{pack_id}"
+    identifier = pack_id.presence || bottle_id.presence
+    if identifier.present?
+      caption = if identifier.start_with?("PK-")
+        "Pack No : #{identifier}"
+      elsif identifier.start_with?("RX-", "DISP-")
+        "Dispensation #: #{identifier}"
+      else
+        "Inventory #: #{identifier}"
+      end
+      draw_label_barcode(label, identifier, caption, height: 60)
     end
 
     label.print(1)
   end
 
-  def self.draw_label_barcode(label, identifier, caption)
+  def self.create_single_prepack_label(label, item, quantity, directions, dose_pattern, expiry_text, identifier)
+    width = label.width - label.x - label.right_margin
+    caption_lines = label.wrapped_text_lines("Pack No : #{identifier}", [width / 12, 1].max)
+    top = 10
+    # Reserve a 60-dot barcode, its gaps, caption lines and the bottom margin.
+    footer_height = 4 + 60 + 10 + caption_lines.length * 22
+    available_height = label.height - top - 26 - footer_height
+    fields = ["Drug: #{item}", "Dir : #{directions}"]
+    fields << dose_pattern if dose_pattern.present?
+    fields << "QTY: #{quantity}"
+    fields << expiry_text
+
+    layout = [ [3, 14, 24], [2, 12, 20], [1, 10, 14] ].filter_map do |font, char_width, char_height|
+      rows = fields.each_with_index.flat_map do |text, index|
+        max_chars = [width / char_width, 1].max
+        max_chars = [max_chars, 24].min if index == 1
+        label.wrapped_text_lines(text, max_chars)
+      end
+      [font, char_height, rows] if rows.length * char_height <= available_height
+    end.first
+    raise ArgumentError, 'Prepack text is too long to fit on one label' unless layout
+
+    font, line_height, rows = layout
+    # Use a little of the spare bottom space for line gaps without changing
+    # the font selected by the existing single-label layout.
+    spare_height = label.height - top - 10 - footer_height - rows.length * line_height
+    line_gap = rows.length > 1 ? [[spare_height / (rows.length - 1), 2].min, 0].max : 0
+    y = top
+    rows.each_with_index do |text, index|
+      label.draw_text(text, label.x, y, 0, font, 1, 1, false)
+      y += line_height
+      y += line_gap if index < rows.length - 1
+    end
+    barcode_y = y + 4
+    label.draw_barcode(label.x, barcode_y, 0, 1, 2, 3, 60, false, identifier)
+    caption_y = barcode_y + 70
+    caption_lines.each do |text|
+      label.draw_text(text, label.x, caption_y, 0, 2, 1, 1, false)
+      caption_y += 22
+    end
+    label.print(1)
+  end
+  private_class_method :create_single_prepack_label
+
+  def self.draw_label_barcode(label, identifier, caption, height: 50)
     barcode_y = label.y + 4
-    label.draw_barcode(150, barcode_y, 0, 1, 2, 3, 50, false, identifier.to_s)
-    label.draw_text(caption, 150, barcode_y + 60, 0, 2, 1, 1, false)
+    label.draw_barcode(label.x, barcode_y, 0, 1, 2, 3, height, false, identifier.to_s)
+    label.y = barcode_y + height + 10
+    label.bottom_margin = 26
+    label.draw_multi_text(caption, font_size: 2,
+                          font_horizontal_multiplier: 1, font_vertical_multiplier: 1,
+                          column_width: label.width - label.x - label.right_margin)
   end
   private_class_method :draw_label_barcode
 
