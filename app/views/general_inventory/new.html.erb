@@ -114,7 +114,12 @@
       </td>
     </tr>
 
-    <%# Removed the "more items" prompt because it made quantity entry ambiguous. %>
+    <tr>
+      <td>Number of labels to print</td>
+      <td>
+        <%= text_field_tag "general_inventory[label_copies]", 1, id: 'label_copies', field_type: 'number', helpText: 'Number of labels to print', min: 1, max: 999, absoluteMin: 1, absoluteMax: 999, tt_pageStyleClass: 'NumbersOnly' %>
+      </td>
+    </tr>
   </table>
   <%= submit_tag value: "Submit", id: "submit-button" %>
 <% end %>
