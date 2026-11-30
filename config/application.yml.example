@@ -1,0 +1,21 @@
+# eDIM Application Configuration
+# Copy this file to application.yml and customize for your facility
+
+# Facility information
+facility_name: Your Facility Name
+facility_code: FACILITY_CODE
+
+# Age threshold for considering a patient as adult
+adult_age: 13
+
+# Whether to create patients from DDE (District Data Exchange)
+create_from_dde: false
+
+# Whether this facility has prescribing capabilities
+has_prescribing: false
+
+# Label size for printing (width,height in pixels)
+label_size: 616,303
+
+# Whether to allow dispensing without patient identification
+allow_anonymous_dispense: false

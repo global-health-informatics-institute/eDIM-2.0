@@ -316,9 +316,7 @@ class DispensationController < ApplicationController
       # Update current_num_packs after marking labels as dispensed
       if prepack
         Rails.logger.info "DEBUG: Updating current_num_packs for prepack #{prepack.id}"
-        dispensed_count = prepack.prepack_labels.where(dispensed: 1, deleted: 0, voided: 0).count
-        remaining_packs = [prepack.num_packs.to_i - dispensed_count, 0].max
-        prepack.update!(current_num_packs: remaining_packs)
+        prepack.sync_pack_status!
         Rails.logger.info "DEBUG: Prepack #{prepack.id} current_num_packs updated to #{prepack.reload.current_num_packs}"
       end
 
@@ -469,9 +467,7 @@ class DispensationController < ApplicationController
     # Update current_num_packs
     if prepack
       Rails.logger.info "DEBUG SEARCH: Updating current_num_packs for prepack #{prepack.id}"
-      dispensed_count = prepack.prepack_labels.where(dispensed: 1, deleted: 0, voided: 0).count
-      remaining_packs = [prepack.num_packs.to_i - dispensed_count, 0].max
-      prepack.update!(current_num_packs: remaining_packs)
+      prepack.sync_pack_status!
       Rails.logger.info "DEBUG SEARCH: Prepack #{prepack.id} current_num_packs updated to #{prepack.reload.current_num_packs}"
     end
     
