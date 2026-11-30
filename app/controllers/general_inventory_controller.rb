@@ -259,6 +259,12 @@ def create
       end
     end
 
+    label_copies = inventory_label_copies(inventory_params[:label_copies])
+    unless label_copies
+      flash[:errors] = 'Number of labels must be a whole number between 1 and 999'
+      redirect_to new_general_inventory_path(add_mode: true) and return
+    end
+
     # BACKSTORE flow: insert new general inventory entries
     received_qty = inventory_params[:amount_received].to_s.strip.to_i + additional_qty
     if received_qty <= 0
@@ -296,10 +302,10 @@ def create
 
     if ids.length > 1
       flash[:success] = "#{ids.length} #{t('messages.items_of')} #{drug_label} #{t('messages.add_items_success')}."
-      print_and_redirect("/general_inventory/print_bottle_barcode?ids=#{ids.join(',')}", "/")
+      print_and_redirect("/general_inventory/print_bottle_barcode?ids=#{ids.join(',')}&copies=#{label_copies}", "/")
     else
       flash[:success] = "#{drug_label} #{t('messages.add_item_success')}."
-      print_and_redirect("/print_bottle_barcode/#{ids.first}", "/")
+      print_and_redirect("/print_bottle_barcode/#{ids.first}?copies=#{label_copies}", "/")
     end
   end
 
@@ -328,6 +334,11 @@ def create
   end
 
   def print_bottle_barcode
+    copies = inventory_label_copies(params[:copies])
+    unless copies
+      render plain: 'Number of labels must be a whole number between 1 and 999', status: :bad_request and return
+    end
+
     #This function prints bottle barcode labels for both inventory types
     if params[:ids].present?
       # Multiple bottles
@@ -340,7 +351,7 @@ def create
       
       print_string = ""
       entries.each do |bottle|
-        print_string += "#{Misc.create_bottle_label(bottle.drug_name, bottle.gn_identifier, bottle.expiration_date)}\n"
+        print_string += "#{Misc.create_bottle_label(bottle.drug_name, bottle.gn_identifier, bottle.expiration_date, copies: copies)}\n"
       end
     elsif params[:id].present?
       # Single bottle
@@ -350,7 +361,7 @@ def create
         render plain: "Bottle not found", status: :not_found and return
       end
       
-      print_string = Misc.create_bottle_label(entry.drug_name, entry.gn_identifier, entry.expiration_date)
+      print_string = Misc.create_bottle_label(entry.drug_name, entry.gn_identifier, entry.expiration_date, copies: copies)
     else
       render plain: "No bottle ID provided", status: :bad_request and return
     end
@@ -361,6 +372,14 @@ def create
     send_data(print_string,:type=>"application/label; charset=utf-8", :stream=> false, :filename=>"#{rand_str}.lbl", :disposition => "inline")
   end
    
+  def inventory_label_copies(value)
+    return 1 if value.nil?
+
+    text = value.to_s.strip
+    text.match?(/\A[1-9]\d{0,2}\z/) ? text.to_i : nil
+  end
+  private :inventory_label_copies
+
   def ajax_bottle
     scanned = params[:id].to_s.strip
 

@@ -22,7 +22,7 @@ module Misc
     return checkdigit
   end
 
-  def self.create_bottle_label(item, bottle_id, expiration_date, qty = nil)
+  def self.create_bottle_label(item, bottle_id, expiration_date, qty = nil, copies: 1)
 
     label = ZebraPrinter::StandardLabel.new
     label.font_size = 3
@@ -36,7 +36,7 @@ module Misc
 
     draw_label_barcode(label, bottle_id, "Inventory #: #{Misc.dash_formatter(bottle_id)}")
 
-    label.print(1)
+    label.print(copies)
   end
 
   def self.create_dispensation_label(item, quantity, directions, patient_name, date, pack_id:, bottle_id:, times: [], expiration_date:, pack_index: nil, total_packs: nil)
