@@ -201,48 +201,45 @@ module ZebraPrinter #:nodoc:
       @char_width, @char_height = get_char_sizes(@font_size, @font_horizontal_multiplier, @font_vertical_multiplier)
       @hanging_indent = options[:hanging_indent] || 0
       @column_width = options[:column_width] unless options[:column_width].blank?
-      # Print each line separately
-      data.split("\n").each {|line|
-        next if line.blank?
-        words = line.split("\s")        
-        size = 0
-        word_start_index = 0
-        word_count = 0
-        new_line = true 
-        need_hanging_indent = false
-        while word_start_index + word_count < words.size 
-          next_word = word_start_index + word_count
-          next_word_size = get_word_size(@char_width, words[next_word], !new_line)
-          # Check if we need to wrap
-          if (size + next_word_size >= @column_width)
-            # Break the line, write what we have and continue 
-            text = (need_hanging_indent ? ' ' * @hanging_indent : '') + words[word_start_index..(word_start_index + (word_count-1))].join(" ")
-            check_bounds
-            draw_text(text, @x, @y, 0, @font_size, @font_horizontal_multiplier, @font_vertical_multiplier, @font_reverse)
-            # Allow for indents
-            need_hanging_indent = true
-            # Start from this word, count it and its size
-            word_start_index = next_word 
-            # Account for writing a single, really long word
-            word_start_index += 1 if word_count == 0 
-            word_count = 1
-            size = next_word_size
-            @y += @line_spacing + @char_height
-            new_line = true
-          else
-            size += next_word_size
-            word_count += 1
-            new_line = false
-          end  
-        end    
-        # Write out the end of the current set of words, should be DRYYYYYY
-        unless word_start_index > words.size - 1
-          text = (need_hanging_indent ? ' ' * @hanging_indent : '') + words[word_start_index..(word_start_index + (word_count-1))].join(" ")
-          check_bounds
-          draw_text(text, @x, @y, 0, @font_size, @font_horizontal_multiplier, @font_vertical_multiplier, @font_reverse)
-        end  
+      # Respect the actual space remaining to the right of the current column.
+      printable_width = [@column_width, @width - @x - @right_margin].min
+      max_chars = [(printable_width / @char_width).floor, 1].max
+      wrapped_text_lines(data, max_chars, @hanging_indent).each do |text|
+        check_bounds
+        draw_text(text, @x, @y, 0, @font_size,
+                  @font_horizontal_multiplier, @font_vertical_multiplier, @font_reverse)
         @y += @line_spacing + @char_height
-      }                          
+      end
+    end
+
+    # Wrap at word boundaries, splitting a single oversized word without losing
+    # any characters. Explicit line breaks also start a new printed line.
+    def wrapped_text_lines(data, max_chars, hanging_indent = 0)
+      max_chars = [max_chars, 1].max
+      indent = ' ' * [[hanging_indent, 0].max, max_chars - 1].min
+      data.split("\n").flat_map do |paragraph|
+        lines = []
+        current = ''
+        paragraph.split.each do |word|
+          prefix = lines.empty? ? '' : indent
+          if current.present? && current.length + 1 + word.length > max_chars
+            lines << current
+            current = ''
+            prefix = indent
+          end
+          capacity = max_chars - prefix.length
+          while current.empty? && word.length > capacity
+            lines << prefix + word.slice!(0, capacity)
+            prefix = indent
+            capacity = max_chars - prefix.length
+          end
+          unless word.empty?
+            current = current.empty? ? prefix + word : "#{current} #{word}"
+          end
+        end
+        lines << current if current.present?
+        lines
+      end
     end
 
     def sanitize(string)

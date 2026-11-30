@@ -1274,6 +1274,8 @@ prepackCheckboxes.forEach(cb => {
   });
 });
 
+// Install wrappers after the later script has defined the modal functions.
+document.addEventListener('DOMContentLoaded', function() {
 // Override the handleNextButton function to include validation
 const originalHandleNextButton = handleNextButton;
 handleNextButton = function() {
@@ -1384,6 +1386,8 @@ setDirections = function() {
   updateCheckboxState();
 };
 
+});
+
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', function() {
   // Wait a bit for DOM to be fully ready
@@ -1394,10 +1398,11 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 // Reset validation
+document.addEventListener('DOMContentLoaded', function() {
 const originalResetDispenseModal = resetDispenseModal;
-resetDispenseModal = function() {
+resetDispenseModal = function(...args) {
   // Call original function first
-  originalResetDispenseModal();
+  originalResetDispenseModal(...args);
   
   // Reset checkbox validation
   prepackCheckboxes.forEach(cb => {
@@ -1432,6 +1437,8 @@ validateDisp = function() {
   // Call original validation function
   originalValidateDisp();
 };
+
+});
 
 // Current Tab Functionality
 function clearCurrentTab() {
@@ -1575,6 +1582,7 @@ function removePrepackFromList(id) {
     // Remove any previous listeners to avoid double-binding
     barcodeTxt.removeEventListener('input', handleBarcodeInput);
     barcodeTxt.removeEventListener('blur', handleBarcodeBlur);
+    barcodeTxt.removeEventListener('keydown', handleBarcodeKeydown);
 
     // Ensure field is focused and empty
     barcodeTxt.value = "";
@@ -1583,6 +1591,22 @@ function removePrepackFromList(id) {
     // Use event listener instead of timer-based checking
     barcodeTxt.addEventListener('input', handleBarcodeInput);
     barcodeTxt.addEventListener('blur', handleBarcodeBlur);
+    barcodeTxt.addEventListener('keydown', handleBarcodeKeydown);
+  }
+
+  function normalizePrepackScan(value) {
+    let code = value.trim().toUpperCase().replace(/\$+$/, '');
+    if (/^G[\d-]+$/.test(code)) code = code.replace(/-/g, '');
+    return code;
+  }
+
+  function handleBarcodeKeydown(event) {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    if (isModalOpen) return;
+    clearTimeout(barcodeTimer);
+    const code = normalizePrepackScan(event.target.value);
+    if (code.length >= 8) processBarcode(code);
   }
 
   function handleBarcodeInput(event) {
@@ -1598,7 +1622,7 @@ function removePrepackFromList(id) {
     // debounce to allow the scanner to finish typing
     if (barcodeTimer) clearTimeout(barcodeTimer);
     barcodeTimer = setTimeout(() => {
-      const rawValue = event.target.value.trim().toUpperCase().replace(/\-/g, "");
+      const rawValue = normalizePrepackScan(inputEl.value);
       if (rawValue.length >= 8) {
         processBarcode(rawValue);
       }
@@ -1626,14 +1650,8 @@ function removePrepackFromList(id) {
     document.getElementById('btl_field').value = rawValue;
     document.getElementById('bottle_id').innerHTML = rawValue;
 
-    // Clear input for next scan and refocus shortly
-    setTimeout(() => {
-      if (barcodeTxt) {
-        barcodeTxt.value = "";
-        // Only refocus if modal isn't about to open
-        if (!isModalOpen) barcodeTxt.focus();
-      }
-    }, 50);
+    // Clear now; a delayed reset can erase a scan after the form is closed.
+    barcodeTxt.value = "";
 
     // Fetch the bottle data
     getBottle(rawValue);
@@ -1690,12 +1708,16 @@ function removePrepackFromList(id) {
           } else {
             try {
               const result = JSON.parse(results);
-              showDispenseForm();
+              if (result.error) {
+                showFlashError(result.error);
+                isModalOpen = false;
+                initializeBarcodeListener();
+                return;
+              }
               showDispenseForm();
               document.getElementById('item').innerHTML = result['name'];
               document.getElementById('currQty').innerHTML = result['currentQty'];
               document.getElementById('bottle_id').innerHTML = bottleId;
-              document.getElementById('btl_field').value = bottleId;
               document.getElementById('btl_field').value = bottleId;
               // Update current_num_packs if provided (for prepack dispensing)
               if (result['currentNumPacks'] !== undefined) {
@@ -1712,13 +1734,20 @@ function removePrepackFromList(id) {
             }
           }
         } else {
-          showFlashError(`Bottle ID ${bottleId} could not be fetched.`);
+          let message = `Bottle ID ${bottleId} could not be fetched.`;
+          try { message = JSON.parse(xmlhttp.responseText).error || message; } catch (e) {}
+          showFlashError(message);
           isModalOpen = false;
           initializeBarcodeListener();
         }
       }
     };
-    xmlhttp.open("GET","/ajax_bottle/"+bottleId,true);
+    xmlhttp.onerror = function() {
+      showFlashError('Could not reach inventory. Please scan again.');
+      isModalOpen = false;
+      initializeBarcodeListener();
+    };
+    xmlhttp.open("GET", "/ajax_bottle/" + encodeURIComponent(bottleId) + "?context=prepacking", true);
     xmlhttp.send();
   }
 
@@ -2814,7 +2843,6 @@ function removePrepackFromList(id) {
   }
 
   function handleNextButton() {
-    if (currentStep >= tabOrder.length - 1) validateDispWithStockCheck();
     if (currentStep >= tabOrder.length - 1) validateDispWithStockCheck();
     else nextStep();
   }

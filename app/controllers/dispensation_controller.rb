@@ -307,17 +307,6 @@ class DispensationController < ApplicationController
           expiration_date: expiration_date
         )
         
-        # Mark label as dispensed when printing from prepack_labels page
-        Rails.logger.info "DEBUG: Marking label #{label.label_identifier} as dispensed, current state: #{label.dispensed}"
-        label.update!(dispensed: 1, date_dispensed: Time.current) if label.dispensed == 0
-        Rails.logger.info "DEBUG: Label #{label.label_identifier} updated, new state: #{label.reload.dispensed}"
-      end
-      
-      # Update current_num_packs after marking labels as dispensed
-      if prepack
-        Rails.logger.info "DEBUG: Updating current_num_packs for prepack #{prepack.id}"
-        prepack.sync_pack_status!
-        Rails.logger.info "DEBUG: Prepack #{prepack.id} current_num_packs updated to #{prepack.reload.current_num_packs}"
       end
 
     # Prescription-based dispensations

@@ -34,14 +34,22 @@ class ApplicationController < ActionController::Base
         </style>
       </head>
       <body>
-        <div class="message">#{@message}</div>
-
-        <iframe src="#{@print_url}" style="display:none;"></iframe>
+        <div class="message">
+          #{ERB::Util.html_escape(@message)}
+          <p style="font-size:1.25rem; font-weight:normal;">
+            <a href="#{ERB::Util.html_escape(@print_url)}">Print label again</a>
+            &nbsp;|&nbsp;
+            <a href="#{ERB::Util.html_escape(@redirect_url)}">Continue</a>
+          </p>
+        </div>
 
         <script>
+          // Use the same top-level handoff as the manual print buttons.
+          // Hidden frames can prevent the workstation's label handler opening.
+          window.location.assign(#{ERB::Util.json_escape(@print_url.to_json)});
           setTimeout(function() {
-            window.location.href = "#{@redirect_url}";
-          }, 1000);
+            window.location.assign(#{ERB::Util.json_escape(@redirect_url.to_json)});
+          }, 5000);
         </script>
       </body>
       </html>
